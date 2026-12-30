@@ -1,14 +1,22 @@
-from http import HTTPStatus
 import logging
 import os
 import random
 import sys
 import time
+from http import HTTPStatus
 
-from dotenv import load_dotenv
 import requests
 import vk_api
+from dotenv import load_dotenv
 from vk_api.exceptions import ApiError
+
+from exceptions import (
+    EndpointResponseError,
+    EndpointUnavailableError,
+    MissingEnvVariablesError,
+    MissingKeysError,
+    UnexpectedStatusError,
+)
 
 
 load_dotenv()
@@ -38,22 +46,6 @@ handler.setFormatter(logging.Formatter(
 logger.addHandler(handler)
 
 
-class EndpointUnavailableError(Exception):
-    """Эндпоинт API недоступен."""
-
-
-class EndpointResponseError(Exception):
-    """Эндпоинт API вернул некорректный ответ."""
-
-
-class MissingKeysError(Exception):
-    """В ответе API отсутствуют ожидаемые ключи."""
-
-
-class UnexpectedStatusError(Exception):
-    """Обнаружен неожиданный статус домашней работы в ответе API."""
-
-
 def check_tokens():
     """Проверяет наличие всех необходимых токенов и ID.
 
@@ -71,8 +63,8 @@ def check_tokens():
             logger.critical(f'{name} не задан')
             missing.append(name)
     if missing:
-        raise ValueError(f'Отсутствуют переменные окружения: '
-                         f'{", ".join(missing)}')
+        raise MissingEnvVariablesError(f'Отсутствуют переменные окружения: '
+                                       f'{", ".join(missing)}')
 
 
 def send_message(vk, message):
@@ -148,13 +140,11 @@ def check_response(response):
         if not isinstance(list_of_homeworks, list):
             raise TypeError('В ответе API домашки под ключом homeworks '
                             'данные приходят не в виде списка.')
-        else:
-            return list_of_homeworks
+        return list_of_homeworks
 
-    else:
-        raise MissingKeysError(
-            'В ответе API отсутствует ключ "homeworks"'
-        )
+    raise MissingKeysError(
+        'В ответе API отсутствует ключ "homeworks"'
+    )
 
 
 def parse_status(homework):
@@ -190,7 +180,7 @@ def main():
         try:
             response = get_api_answer(timestamp)
             homeworks = check_response(response)
-            if homeworks != []:
+            if homeworks:
                 homework = homeworks[-1]
                 message = parse_status(homework)
                 if send_message(vk, message):
